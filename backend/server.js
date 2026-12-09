@@ -12,19 +12,21 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
-
-const pgPool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/vaanisetu'
+const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', {
+  maxRetriesPerRequest: 1
 });
 
-pgPool.on('error', (err) => console.error('Postgres error:', err));
+const pgPool = new Pool({
+  connectionString: process.env.DATABASE_URL
+});
 
-async function initDb() {
-  await pgPool.query(`
+pgPool.on('error', (error) => console.error('Postgres error:', error.message));
+
+async function initDb(pool = pgPool) {
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS unresolved_terms (
       id SERIAL PRIMARY KEY,
       source_text TEXT NOT NULL,
@@ -45,8 +47,6 @@ async function initDb() {
   console.log('Database tables initialized');
 }
 
-initDb().catch(console.error);
-
 app.locals.redis = redis;
 app.locals.pgPool = pgPool;
 
@@ -54,11 +54,29 @@ app.use('/api/translate', translateRoutes);
 app.use('/api/worksheet', worksheetRoutes);
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'vaanisetu-backend' });
+  res.json({ status: 'ok', service: 'langbridge-backend' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Backend running on http://localhost:${PORT}`);
-});
+async function start() {
+  await initDb();
+  return new Promise((resolve, reject) => {
+    const server = app.listen(PORT);
+    server.once('listening', () => {
+      console.log(`Backend running on http://localhost:${PORT}`);
+      resolve(server);
+    });
+    server.once('error', reject);
+  });
+}
 
-module.exports = app;
+if (require.main === module) {
+  start().catch((error) => {
+    console.error('Backend startup failed:', error.message);
+    redis.disconnect();
+    pgPool.end().finally(() => {
+      process.exitCode = 1;
+    });
+  });
+}
+
+module.exports = { app, initDb, start };
