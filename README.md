@@ -12,20 +12,39 @@ LangBridge is a Node.js API prototype for Hindi–Santali classroom translation 
 
 ## Architecture
 
-```text
-Client (not included)
-        |
-        v
-Express API (backend/)
-  |         |           |
-  v         v           v
-Speech     Redis     PostgreSQL
-service    cache     unresolved terms
-  |
-  +--- Groq API is used directly by the worksheet route
+```mermaid
+flowchart TD
+  Client["Client (not included)"] --> API["Express API<br/>backend/"]
+  API --> Text["POST /api/translate/text"]
+  API --> OCR["POST /api/translate/ocr"]
+  API --> Voice["POST /api/translate/voice"]
+  Text --> Redis[("Redis cache<br/>best-effort, 24-hour TTL")]
+  Voice --> Redis
+  Text --> Speech["External speech service<br/>/translate"]
+  OCR --> SpeechOCR["External speech service<br/>/ocr"]
+  Voice --> SpeechVoice["External speech service<br/>/pipeline/voice"]
+  Text -. "confidence below 0.7" .-> Postgres[("PostgreSQL<br/>unresolved_terms")]
+  Voice -. "confidence below 0.7" .-> Postgres
+  API --> Worksheet["POST /api/worksheet/generate"]
+  Worksheet --> Groq["Groq API<br/>llama-3.3-70b-versatile"]
+  API --> Health["GET /health"]
 ```
 
-The speech service is a separate process and must implement the `/translate`, `/ocr`, and `/pipeline/voice` endpoints expected by this proxy. Translation confidence is optional in the upstream response; without it, responses still work but confidence-based unresolved-term logging is skipped. Redis is used as a best-effort cache; PostgreSQL is required for backend startup and unresolved-term persistence. Worksheet generation requires a Groq API key; the other routes do not.
+The diagram shows only the API behavior implemented here. Text translation and voice requests use Redis as a best-effort cache; OCR requests are forwarded without caching. Text and voice responses with a supplied confidence below `0.7` are logged to PostgreSQL. The speech service is a separate process and must implement the `/translate`, `/ocr`, and `/pipeline/voice` endpoints expected by this proxy. The repository does not include that service or its internal model pipeline. PostgreSQL is required for backend startup and unresolved-term persistence. Worksheet generation calls Groq directly.
+
+### Model inventory
+
+| Model | Role | Status in this repository |
+|---|---|---|
+| `llama-3.3-70b-versatile` (Groq) | Generates bilingual worksheets | Called by `backend/routes/worksheet.js`; requires `GROQ_API_KEY`. |
+| IndicTrans2 | Machine translation mentioned in the SIH proposal | Proposed in the deck; no model implementation or configuration is included here. |
+| VITS | Speech synthesis mentioned in the SIH proposal | Proposed in the deck; no model implementation or configuration is included here. |
+
+These are the model names identifiable from the backend and proposal, not three models integrated by this repository. The deck describes ASR, MT, OCR, and TTS capabilities, but does not name a third speech model. Its internal speech pipeline and model choices are unspecified here; no stage order is inferred.
+
+### SIH proposal deck
+
+The [SIH LangBridge presentation](SIH_Langbridge.pptx) is included in the repository as project context. Slide 2's unrelated tunnel-booster-fan heading has been corrected in this repository copy to **“VaaniSetu: Offline Teaching Assistant”**; the rest of the supplied deck is preserved. The presentation describes a proposed product direction, not a feature-complete implementation.
 
 ## Requirements
 
@@ -116,3 +135,7 @@ Deploy `backend/` as a Node.js 22+ service, set `DATABASE_URL` and any required 
 - The `teachers` table is initialized, but there are no teacher-management endpoints.
 - Translation and OCR quality depend on the external speech service; worksheet quality depends on Groq. This repository does not include evaluation datasets or quality benchmarks.
 - The API has no authentication or authorization. Do not expose it publicly with sensitive data until access control, rate limits, and deployment-specific CORS policy are added.
+
+## Proposed direction
+
+The SIH deck proposes an offline-first classroom assistant for Hindi-speaking teachers working with Santali, Ho, and Mundari; ideas include a PWA, locally hosted speech/translation capabilities, OCR-based bilingual learning materials, and a classroom glossary/data flywheel. These remain proposal concepts: this repository currently provides an API prototype, not an offline client or self-hosted ASR/MT/OCR/TTS implementation. No performance, offline-operation, or data-privacy claims from the proposal are established by this codebase.
