@@ -10,6 +10,31 @@ LangBridge is a Node.js API prototype for Hindi–Santali classroom translation 
 - `POST /api/worksheet/generate` requests a bilingual worksheet from Groq and checks the returned JSON structure.
 - `GET /health` reports backend liveness after database initialization.
 
+## Technology stack
+
+| Area | Verified technologies |
+|---|---|
+| API runtime | Node.js `>=22`, Express `^4.19.2`, CORS `^2.8.5`, and dotenv `^16.4.5`. |
+| HTTP and uploads | Axios `^1.7.2`, Multer `^2.5.0`, and form-data `^4.0.0` for calls to the external speech service. |
+| Persistence and cache | PostgreSQL via `pg` `^8.12.0`; Redis via `ioredis` `^5.4.1` for best-effort caching. |
+| Worksheet generation | Groq SDK `^0.5.0` calling `llama-3.3-70b-versatile`. |
+| Frontend package metadata only | React `^19.2.8` and Create React App (`react-scripts` `5.0.1`) are declared, but there is no frontend source or runnable UI. |
+
+Dependency versions are the ranges declared in the package manifests. The frontend row describes package metadata, not implemented application functionality.
+
+## Repository map
+
+| Path | Purpose |
+|---|---|
+| `backend/server.js` | Configures Express, Redis and PostgreSQL clients, initializes database tables, mounts routes, and starts the server. |
+| `backend/routes/translate.js` | Implements text translation, OCR and voice proxy routes, Redis caching, and unresolved-term logging/listing. |
+| `backend/routes/worksheet.js` | Validates worksheet requests and calls Groq to generate the worksheet response. |
+| `backend/test/routes.test.js` | Route tests using stubbed upstream HTTP and fake Redis/PostgreSQL adapters. |
+| `backend/.env.example` | Placeholder environment-variable values for local setup. |
+| `backend/package.json` | Backend scripts, runtime requirement, and dependency declarations. |
+| `frontend/package.json` | Frontend dependency and script metadata; the application source files are not present. |
+| `frontend/README.md` | Explains the current frontend status and points to the API documentation. |
+
 ## Architecture
 
 ```mermaid
